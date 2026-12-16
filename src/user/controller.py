@@ -34,6 +34,7 @@ def verify_password(
         return False
 
 
+
 def create_access_token(user: UserModel) -> str:
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -45,11 +46,17 @@ def create_access_token(user: UserModel) -> str:
         "exp": expire,
     }
 
+    # Debug information
+    print("JWT Algorithm:", repr(settings.ALGORITHM))
+    print("JWT Algorithm type:", type(settings.ALGORITHM))
+    print("JWT module:", jwt.__file__)
+
     return jwt.encode(
         payload,
         settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM,
+        algorithm="HS256",
     )
+
 
 
 def login_user(

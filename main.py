@@ -1,7 +1,8 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from pathlib import Path
+from fastapi.responses import FileResponse
 from src.utlis.db import Base, engine, ensure_employee_manager_column
 
 # Import models so SQLAlchemy can create their tables
@@ -29,7 +30,8 @@ ensure_employee_manager_column()
 
 # Create FastAPI application
 app = FastAPI(title="Employee Management System")
-
+# Frontend folder path
+FRONTEND_DIR = Path(__file__).parent / "frontend"
 
 # CORS configuration for the frontend
 
@@ -40,19 +42,38 @@ app.add_middleware(
         "http://127.0.0.1:63342",
         "http://localhost:5500",
         "http://127.0.0.1:5500",
-    ],
+        "http://localhost:8000",
+        "http://127.0.0.1:8000"
+   ],
     allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 # Root endpoint
+@app.get("/health")
+def read_root():
+     return {
+         "message": "Employee Management System API is running"
+     }
+
 @app.get("/")
 def read_root():
-    return {
-        "message": "Employee Management System API is running"
-    }
+    return FileResponse(FRONTEND_DIR / "index.html")
 
+@app.get("/style.css")
+def get_css():
+    return FileResponse(FRONTEND_DIR / "style.css")
+
+
+@app.get("/script.js")
+def get_js():
+    return FileResponse(FRONTEND_DIR / "script.js")
+
+
+@app.get("/favicon.svg")
+def get_favicon():
+    return FileResponse(FRONTEND_DIR / "favicon.svg")
 
 # Register routers
 app.include_router(user_router)
