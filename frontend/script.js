@@ -7,7 +7,7 @@
 
 const TOKEN_KEY = "employee_salary_token";
 const USER_KEY = "employee_salary_user";
-const API_BASE = window.PEOPLEDESK_API_BASE || "http://127.0.0.1:8000";
+const API_BASE = window.PEOPLEDESK_API_BASE || window.location.origin;
 let authToken = localStorage.getItem(TOKEN_KEY);
 let currentUser = JSON.parse(localStorage.getItem(USER_KEY) || "null");
 let employees = [];
