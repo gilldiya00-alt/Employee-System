@@ -11,6 +11,9 @@ pipeline {
     environment {
         COMPOSE_PROJECT_NAME = 'employee-system'
         SONAR_PROJECT_KEY = 'employee-system'
+
+        EC2_HOST = '3.80.84.73'
+        EC2_DEPLOY_PATH = '/opt/employee-system'
     }
 
     stages {
@@ -18,6 +21,29 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('Test EC2 SSH Connection') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'ec2-deploy-key',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+
+                        ssh -i "$SSH_KEY" \
+                            -o BatchMode=yes \
+                            -o StrictHostKeyChecking=accept-new \
+                            -o ConnectTimeout=15 \
+                            "$SSH_USER@$EC2_HOST" \
+                            "echo EC2_SSH_CONNECTION_SUCCESS"
+                    '''
+                }
             }
         }
 
@@ -86,33 +112,70 @@ pipeline {
             }
         }
 
-        stage('Deploy Application') {
+        stage('Deploy Application to EC2') {
             steps {
-                sh 'docker compose up -d'
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'ec2-deploy-key',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+
+                        ssh -i "$SSH_KEY" \
+                            -o BatchMode=yes \
+                            -o StrictHostKeyChecking=accept-new \
+                            -o ConnectTimeout=15 \
+                            "$SSH_USER@$EC2_HOST" \
+                            "cd $EC2_DEPLOY_PATH && \
+                            sudo -n git pull --ff-only origin main && \
+                            sudo -n docker compose config --quiet && \
+                            sudo -n docker compose build app && \
+                            sudo -n docker compose up -d"
+
+                        echo "Application deployed successfully to EC2."
+                    '''
+                }
             }
         }
 
         stage('Deployment Verification') {
             steps {
-                sh '''
-                    docker compose ps
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'ec2-deploy-key',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
 
-                    for i in $(seq 1 12); do
-                        if docker compose exec -T app python -c \
-                        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)" \
-                        2>/dev/null; then
-                            echo "Application health check passed!"
-                            exit 0
-                        fi
+                        ssh -i "$SSH_KEY" \
+                            -o BatchMode=yes \
+                            -o StrictHostKeyChecking=accept-new \
+                            -o ConnectTimeout=15 \
+                            "$SSH_USER@$EC2_HOST" \
+                            "cd $EC2_DEPLOY_PATH && \
+                            sudo -n docker compose ps && \
+                            for i in \\$(seq 1 12); do \
+                                if sudo -n docker compose exec -T app python -c \
+                                \\"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\\" \
+                                2>/dev/null; then \
+                                    echo 'EC2 application health check passed!'; \
+                                    exit 0; \
+                                fi; \
+                                echo 'Waiting for application...'; \
+                                sleep 5; \
+                            done; \
+                            echo 'Health check failed!'; \
+                            sudo -n docker compose logs --tail=50 app; \
+                            exit 1"
 
-                        echo "Application not ready yet. Attempt $i/12"
-                        sleep 5
-                    done
-
-                    echo "Application health check failed!"
-                    docker compose logs --tail=50 app
-                    exit 1
-                '''
+                    '''
+                }
             }
         }
     }
@@ -131,3 +194,4 @@ pipeline {
         }
     }
 }
+
